@@ -69,7 +69,12 @@ public class MCODEAnalyzeCommandTaskFactory implements TaskFactory {
 	
 	@Override
 	public TaskIterator createTaskIterator() {
-		return new TaskIterator(new MCODEAnalyzeCommandTask(action, resultsMgr, mediator, mcodeUtil, registrar));
+		return new TaskIterator(createTask());
+	}
+
+	/** Creates the command task on its own, so callers can preset its parameters before queuing it. */
+	public MCODEAnalyzeCommandTask createTask() {
+		return new MCODEAnalyzeCommandTask(action, resultsMgr, mediator, mcodeUtil, registrar);
 	}
 
 	@Override

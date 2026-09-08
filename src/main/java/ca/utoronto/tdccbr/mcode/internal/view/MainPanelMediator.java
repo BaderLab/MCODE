@@ -58,6 +58,7 @@ import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.task.visualize.ApplyVisualStyleTaskFactory;
 import org.cytoscape.util.swing.IconManager;
 import org.cytoscape.util.swing.TextIcon;
+import org.cytoscape.view.model.CyNetworkView;
 import org.cytoscape.view.model.CyNetworkViewManager;
 import org.cytoscape.view.presentation.NetworkImageFactory;
 import org.cytoscape.view.vizmap.VisualMappingManager;
@@ -72,6 +73,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import ca.utoronto.tdccbr.mcode.internal.action.AnalysisAction;
+import ca.utoronto.tdccbr.mcode.internal.layout.ClusterLayoutOptionsTask;
+import ca.utoronto.tdccbr.mcode.internal.layout.NodeClusterMap;
+import ca.utoronto.tdccbr.mcode.internal.task.BundleEdgesTask;
 import ca.utoronto.tdccbr.mcode.internal.model.MCODECluster;
 import ca.utoronto.tdccbr.mcode.internal.model.MCODEResult;
 import ca.utoronto.tdccbr.mcode.internal.model.MCODEResultsManager;
@@ -533,6 +537,17 @@ public class MainPanelMediator implements NetworkAboutToBeDestroyedListener, Set
 			resultsMgr.removeResult(resultId);
 	}
 	
+	/** The current view of the result's source network if it is one of its views, otherwise its first view. */
+	private CyNetworkView getSourceNetworkView(MCODEResult res) {
+		if (res == null)
+			return null;
+		var current = registrar.getService(CyApplicationManager.class).getCurrentNetworkView();
+		if (current != null && current.getModel().equals(res.getNetwork()))
+			return current;
+		var views = registrar.getService(CyNetworkViewManager.class).getNetworkViews(res.getNetwork());
+		return views.isEmpty() ? null : views.iterator().next();
+	}
+
 	private JPopupMenu getOptionsMenu() {
 		var menu = new JPopupMenu();
 		var res = getMainPanel().getSelectedResult();
@@ -549,6 +564,39 @@ public class MainPanelMediator implements NetworkAboutToBeDestroyedListener, Set
 				registrar.getService(CyApplicationManager.class).setCurrentNetwork(res.getNetwork());
 			});
 			mi.setEnabled(res != null && !res.getNetwork().equals(currentNet));
+			menu.add(mi);
+		}
+		menu.addSeparator();
+		{
+			var mi = new JMenuItem("Apply Cluster Layout");
+			mi.setToolTipText("Lays out MCODE clusters as compact disks, with unclustered nodes around them");
+			mi.setIcon(new TextIcon(
+					IconManager.ICON_DOT_CIRCLE_O, registrar.getService(IconManager.class).getIconFont(14), 16, 16));
+			mi.addActionListener(evt -> {
+				var view = getSourceNetworkView(res);
+				if (view == null)
+					return;
+				// the task's Tunables make the DialogTaskManager show the layout options first
+				var task = new ClusterLayoutOptionsTask(view, res, resultsMgr, registrar);
+				registrar.getService(DialogTaskManager.class).execute(new TaskIterator(task));
+			});
+			mi.setEnabled(res != null && viewMgr.viewExists(res.getNetwork()));
+			menu.add(mi);
+		}
+		{
+			var mi = new JMenuItem("Bundle Edges");
+			mi.setToolTipText("Force-directed edge bundling");
+			mi.setIcon(new TextIcon(
+					IconManager.ICON_RANDOM, registrar.getService(IconManager.class).getIconFont(14), 16, 16));
+			mi.addActionListener(evt -> {
+				var view = getSourceNetworkView(res);
+				if (view == null)
+					return;
+				// the task's Tunables make the DialogTaskManager show the bundling parameters first
+				var task = new BundleEdgesTask(view, NodeClusterMap.fromResult(res), resultsMgr, registrar);
+				registrar.getService(DialogTaskManager.class).execute(new TaskIterator(task));
+			});
+			mi.setEnabled(res != null && viewMgr.viewExists(res.getNetwork()) && res.getNetwork().getEdgeCount() > 1);
 			menu.add(mi);
 		}
 		{

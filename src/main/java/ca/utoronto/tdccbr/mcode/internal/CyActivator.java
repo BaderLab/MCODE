@@ -6,6 +6,9 @@ import static org.cytoscape.work.ServiceProperties.COMMAND_EXAMPLE_JSON;
 import static org.cytoscape.work.ServiceProperties.COMMAND_LONG_DESCRIPTION;
 import static org.cytoscape.work.ServiceProperties.COMMAND_NAMESPACE;
 import static org.cytoscape.work.ServiceProperties.COMMAND_SUPPORTS_JSON;
+import static org.cytoscape.work.ServiceProperties.INSERT_SEPARATOR_AFTER;
+import static org.cytoscape.work.ServiceProperties.INSERT_SEPARATOR_BEFORE;
+import static org.cytoscape.work.ServiceProperties.MENU_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.PREFERRED_MENU;
 import static org.cytoscape.work.ServiceProperties.TITLE;
 
@@ -27,16 +30,21 @@ import org.cytoscape.model.subnetwork.CyRootNetworkManager;
 import org.cytoscape.service.util.AbstractCyActivator;
 import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.util.swing.FileUtil;
+import org.cytoscape.view.layout.CyLayoutAlgorithm;
 import org.cytoscape.view.model.CyNetworkViewFactory;
 import org.cytoscape.view.model.CyNetworkViewManager;
 import org.cytoscape.view.vizmap.VisualMappingFunctionFactory;
 import org.cytoscape.view.vizmap.VisualMappingManager;
 import org.cytoscape.view.vizmap.VisualStyleFactory;
 import org.cytoscape.work.TaskFactory;
+import org.cytoscape.work.undo.UndoSupport;
 import org.osgi.framework.BundleContext;
 
 import ca.utoronto.tdccbr.mcode.internal.action.AnalysisAction;
+import ca.utoronto.tdccbr.mcode.internal.layout.ClusterLayoutAlgorithm;
+import ca.utoronto.tdccbr.mcode.internal.layout.ClusterLayoutTaskFactory;
 import ca.utoronto.tdccbr.mcode.internal.model.MCODEResultsManager;
+import ca.utoronto.tdccbr.mcode.internal.task.BundleEdgesTaskFactory;
 import ca.utoronto.tdccbr.mcode.internal.task.CreateClusterNetworkViewTaskFactory;
 import ca.utoronto.tdccbr.mcode.internal.task.MCODEAnalyzeCommandTaskFactory;
 import ca.utoronto.tdccbr.mcode.internal.task.MCODEOpenTaskFactory;
@@ -144,8 +152,9 @@ public class CyActivator extends AbstractCyActivator {
 		}
 		
 		// Commands
+		var analyzeCommandFactory = new MCODEAnalyzeCommandTaskFactory(analysisAction, resultsMgr, mainPanelMediator, mcodeUtil, registrar);
 		{
-			var factory = new MCODEAnalyzeCommandTaskFactory(analysisAction, resultsMgr, mainPanelMediator, mcodeUtil, registrar);
+			var factory = analyzeCommandFactory;
 			var props = new Properties();
 			props.setProperty(COMMAND, "cluster");
 			props.setProperty(COMMAND_NAMESPACE, "mcode");
@@ -177,6 +186,69 @@ public class CyActivator extends AbstractCyActivator {
 		}
 		
 		// Column namespace
+		{
+			var undoSupport = getService(bc, UndoSupport.class);
+			var layout = new ClusterLayoutAlgorithm(resultsMgr, analyzeCommandFactory, registrar, undoSupport);
+			// As a regular layout algorithm: Layout menu, Layout Settings dialog, "layout mcode-cluster" command
+			var layoutProps = new Properties();
+			layoutProps.setProperty("preferredTaskManager", "menu");
+			layoutProps.setProperty(TITLE, layout.toString());
+			layoutProps.setProperty(MENU_GRAVITY, "80.000");
+			layoutProps.setProperty(INSERT_SEPARATOR_BEFORE, "true");
+			layoutProps.setProperty(INSERT_SEPARATOR_AFTER, "true");
+			registerService(bc, layout, CyLayoutAlgorithm.class, layoutProps);
+
+			var factory = new ClusterLayoutTaskFactory(layout, registrar);
+			// Layout > MCODE submenu entry (options dialog, all nodes)
+//			var menuProps = new Properties();
+//			menuProps.setProperty(PREFERRED_MENU, "Layout");
+//			menuProps.setProperty(TITLE, layout.toString() + " (Advanced)...");
+//			menuProps.setProperty(ENABLE_FOR, "networkAndView");
+//			menuProps.setProperty(IN_MENU_BAR, "true");
+//			menuProps.setProperty(MENU_GRAVITY, "80.001");
+//			menuProps.setProperty(TOOLTIP, "Lays out MCODE clusters as compact disks, with unclustered nodes around them.");
+//			registerService(bc, factory, NetworkViewTaskFactory.class, menuProps);
+			// Command
+			var cmdProps = new Properties();
+			cmdProps.setProperty(COMMAND, "layout");
+			cmdProps.setProperty(COMMAND_NAMESPACE, "mcode");
+			cmdProps.setProperty(COMMAND_DESCRIPTION, "Lays out a network by its MCODE clusters.");
+			cmdProps.setProperty(COMMAND_LONG_DESCRIPTION,
+					"Two-level layout: MCODE clusters (or the values of a node column) become compact disks, "
+					+ "members are placed on concentric rings by score, unclustered nodes are attached to the "
+					+ "cluster they connect to most, and edges can optionally be bundled afterwards. Runs MCODE "
+					+ "first when the network has no result.");
+			cmdProps.setProperty(COMMAND_SUPPORTS_JSON, "false");
+			registerService(bc, factory, TaskFactory.class, cmdProps);
+		}
+		{
+			var factory = new BundleEdgesTaskFactory(resultsMgr, registrar);
+			// Layout menu (needs a network view)
+//			var menuProps = new Properties();
+//			menuProps.setProperty(PREFERRED_MENU, "Layout");
+//			menuProps.setProperty(TITLE, "Force-Directed Edge Bundling (by MCODE)...");
+//			menuProps.setProperty(ENABLE_FOR, "networkAndView");
+//			menuProps.setProperty(IN_MENU_BAR, "true");
+//			menuProps.setProperty(MENU_GRAVITY, "80.002");
+//			menuProps.setProperty(INSERT_SEPARATOR_AFTER, "true");
+//			menuProps.setProperty(TOOLTIP, "Uses MCODE clusters when available.");
+//			registerService(bc, factory, NetworkViewTaskFactory.class, menuProps);
+			// Command
+			var cmdProps = new Properties();
+			cmdProps.setProperty(COMMAND, "bundle");
+			cmdProps.setProperty(COMMAND_NAMESPACE, "mcode");
+			cmdProps.setProperty(COMMAND_DESCRIPTION, "Bundles the edges of a network view.");
+			cmdProps.setProperty(COMMAND_LONG_DESCRIPTION,
+					"Applies force-directed edge bundling (Holten & van Wijk, 2009) to the view of the specified "
+					+ "network and writes the result as edge bend bypasses. If an MCODE result exists for the network, "
+					+ "intra-cluster edges are left straight and only edges connecting the same pair of clusters are "
+					+ "bundled together.");
+			cmdProps.setProperty(COMMAND_SUPPORTS_JSON, "true");
+			cmdProps.setProperty(COMMAND_EXAMPLE_JSON,
+					"{ \"bundledEdges\": 1820, \"straightEdges\": 450, \"compatiblePairs\": 15176, "
+					+ "\"usedClusters\": true, \"millis\": 812 }");
+			registerService(bc, factory, TaskFactory.class, cmdProps);
+		}
 		{
 			var props = new Properties();
 			props.put(CyColumnPresentation.NAMESPACE, MCODEUtil.NAMESPACE);

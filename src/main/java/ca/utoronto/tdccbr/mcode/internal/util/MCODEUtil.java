@@ -7,6 +7,7 @@ import static org.cytoscape.view.presentation.property.BasicVisualLexicon.EDGE_S
 import static org.cytoscape.view.presentation.property.BasicVisualLexicon.EDGE_UNSELECTED_PAINT;
 import static org.cytoscape.view.presentation.property.BasicVisualLexicon.EDGE_WIDTH;
 import static org.cytoscape.view.presentation.property.BasicVisualLexicon.NODE_BORDER_WIDTH;
+import static org.cytoscape.view.presentation.property.BasicVisualLexicon.EDGE_TRANSPARENCY;
 import static org.cytoscape.view.presentation.property.BasicVisualLexicon.NODE_FILL_COLOR;
 import static org.cytoscape.view.presentation.property.BasicVisualLexicon.NODE_HEIGHT;
 import static org.cytoscape.view.presentation.property.BasicVisualLexicon.NODE_PAINT;
@@ -131,6 +132,8 @@ public class MCODEUtil {
 	public static final String CLUSTERS_ATTR = "Clusters";
 	
 	// 6-class RdYlBu for Cluster Style
+	/** Edge transparency (0-255) of the MCODE style; low enough for edge bundles to show as density. */
+	public static final int MCODE_STYLE_EDGE_TRANSPARENCY = 80;
 	public static final Color CLUSTER_NODE_COLOR = new Color(178, 24, 43);
 	public static final Color CLUSTER_EDGE_COLOR = new Color(103, 169, 207);
 	public static final Color CLUSTER_ARROW_COLOR = new Color(33, 102, 172);
@@ -441,6 +444,8 @@ public class MCODEUtil {
 			
 			// Default values
 			appStyle.setDefaultValue(NODE_FILL_COLOR, NODE_DEF_COLOR);
+			// Translucent edges make bundled edges read as density instead of a solid wall
+			appStyle.setDefaultValue(EDGE_TRANSPARENCY, MCODE_STYLE_EDGE_TRANSPARENCY);
 			
 			// Set node width/height lock
 			for (var dep : appStyle.getAllVisualPropertyDependencies()) {
