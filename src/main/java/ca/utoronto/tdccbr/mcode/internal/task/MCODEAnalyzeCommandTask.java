@@ -6,6 +6,7 @@ import static ca.utoronto.tdccbr.mcode.internal.util.ViewUtil.invokeOnEDTAndWait
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.cytoscape.application.CyApplicationManager;
 import org.cytoscape.model.CyNetwork;
@@ -15,6 +16,7 @@ import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ContainsTunables;
 import org.cytoscape.work.TaskMonitor;
+import org.cytoscape.work.Tunable;
 
 import ca.utoronto.tdccbr.mcode.internal.action.AnalysisAction;
 import ca.utoronto.tdccbr.mcode.internal.model.MCODEAlgorithm;
@@ -88,6 +90,25 @@ public class MCODEAnalyzeCommandTask extends AbstractTask {
 		this.registrar = registrar;
 	}
 	
+	// The commands can only set basic types and lists, so this cannot be an MCODEAnalysisScope.
+	@Tunable(
+			description = "Scope",
+			longDescription = "The scope of the analysis may be ```SELECTION``` or ```NETWORK``` (the default).",
+			exampleStringValue = "NETWORK",
+			context = "nogui"
+	)
+	public String getScope() {
+		return params.getScope().name();
+	}
+	
+	public void setScope(String scope) {
+		try {
+			params.setScope(MCODEAnalysisScope.valueOf(scope.trim().toUpperCase(Locale.ROOT)));
+		} catch (IllegalArgumentException e) {
+			throw new IllegalArgumentException("Invalid scope '" + scope + "'. It must be SELECTION or NETWORK.");
+		}
+	}
+	
 	@Override
 	public void run(TaskMonitor tm) throws Exception {
 		// When clustering from Commands or CyRest, we always force it to RESCORE (ignore previous params),
@@ -116,13 +137,6 @@ public class MCODEAnalyzeCommandTask extends AbstractTask {
 		MCODEAlgorithm alg = null;
 		
 		if (network != null) {
-			if (mcodeUtil.containsNetworkAlgorithm(network.getSUID())) {
-				alg = mcodeUtil.getNetworkAlgorithm(network.getSUID());
-			} else {
-				alg = new MCODEAlgorithm(null, mcodeUtil);
-				mcodeUtil.addNetworkAlgorithm(network.getSUID(), alg);
-			}
-		
 			// In case the user selected selection scope we must make sure that they selected at least 1 node
 			if (params.getScope() == MCODEAnalysisScope.SELECTION) {
 				List<CyNode> nodes = network.getNodeList();
@@ -139,11 +153,18 @@ public class MCODEAnalyzeCommandTask extends AbstractTask {
 					mode = INTERRUPTION;
 					throw new RuntimeException("You must select ONE OR MORE NODES for scope 'SELECTION'.");
 				}
-			} else {
-				resultId = resultsMgr.getNextResultId();
-				params.setNetwork(network);
-				mcodeUtil.getParameterManager().setParams(params, resultId, network);
 			}
+			
+			if (mcodeUtil.containsNetworkAlgorithm(network.getSUID())) {
+				alg = mcodeUtil.getNetworkAlgorithm(network.getSUID());
+			} else {
+				alg = new MCODEAlgorithm(null, mcodeUtil);
+				mcodeUtil.addNetworkAlgorithm(network.getSUID(), alg);
+			}
+			
+			resultId = resultsMgr.getNextResultId();
+			params.setNetwork(network);
+			mcodeUtil.getParameterManager().setParams(params, resultId, network);
 		}
 		
 		action.setMode(mode);
