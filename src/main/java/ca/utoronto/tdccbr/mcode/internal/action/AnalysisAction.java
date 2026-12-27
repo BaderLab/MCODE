@@ -214,6 +214,14 @@ public class AnalysisAction extends AbstractMCODEAction implements SetCurrentNet
 		var selectedNodesRGI = selectedNodes.toArray(new Long[selectedNodes.size()]);
 		currentParams.setSelectedNodes(selectedNodesRGI);
 
+		// In case the user selected selection scope we must make sure that they selected at least 1 node.
+		// This has to be checked before the algorithm and the parameters are saved,
+		// otherwise the next analysis would assume that the network has already been scored with them.
+		if (currentParams.getScope() == MCODEAnalysisScope.SELECTION && selectedNodes.isEmpty()) {
+			showInterruptedMessage("You must first SELECT one or more NODES for this scope.");
+			return;
+		}
+
 		final MCODEAlgorithm alg;
 		MCODEParameters savedParams = null;
 
@@ -261,23 +269,20 @@ public class AnalysisAction extends AbstractMCODEAction implements SetCurrentNet
 			}
 		}
 		
-		// In case the user selected selection scope we must make sure that they selected at least 1 node
-		if (currentParams.getScope() == MCODEAnalysisScope.SELECTION &&
-			currentParams.getSelectedNodes().length < 1) {
-			mode = INTERRUPTION;
-			interruptedMessage = "You must first SELECT one or more NODES for this scope.";
-		}
-
 		if (mode == INTERRUPTION) {
-			JOptionPane.showMessageDialog(swingApplication.getJFrame(),
-										  interruptedMessage,
-										  "Analysis Interrupted",
-										  JOptionPane.WARNING_MESSAGE);
+			showInterruptedMessage(interruptedMessage);
 		} else {
 			// Run MCODE
 			var tf = new MCODEAnalyzeTaskFactory(network, mode, resultId, alg, resultsMgr, mcodeUtil);
 			registrar.getService(DialogTaskManager.class).execute(tf.createTaskIterator(), taskObserver);
 		}
+	}
+
+	private void showInterruptedMessage(String message) {
+		JOptionPane.showMessageDialog(swingApplication.getJFrame(),
+									  message,
+									  "Analysis Interrupted",
+									  JOptionPane.WARNING_MESSAGE);
 	}
 
 	public void setDirty(CyNetwork net, boolean dirty) {
