@@ -204,12 +204,6 @@ public class MCODEParameters {
 		this.network = network;
 	}
 
-	@Tunable(
-			description = "Scope",
-			longDescription = "The scope of the analysis may be ```SELECTION``` or ```NETWORK``` (the default).",
-			exampleStringValue = "NETWORK",
-			context = "nogui"
-	)
 	public MCODEAnalysisScope getScope() {
 		return scope;
 	}
